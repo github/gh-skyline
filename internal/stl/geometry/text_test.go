@@ -9,7 +9,58 @@ import (
 	"testing"
 
 	"github.com/fogleman/gg"
+	"github.com/github/gh-skyline/internal/types"
 )
+
+func TestFrontFaceSpacing(t *testing.T) {
+	const width, height = 200.0, 10.0
+	logo, err := GenerateImageGeometry(width, height)
+	if err != nil {
+		t.Fatal(err)
+	}
+	username, err := Create3DText("octocat", "", width, height)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allText, err := Create3DText("octocat", "2024", width, height)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(allText) <= len(username) {
+		t.Fatal("expected both username and year geometry")
+	}
+
+	logoLeft, logoRight := horizontalBounds(t, logo)
+	usernameLeft, _ := horizontalBounds(t, username)
+	_, yearRight := horizontalBounds(t, allText[len(username):])
+	for _, gap := range []struct {
+		name string
+		size float64
+	}{
+		{"left edge to logo", logoLeft},
+		{"logo to username", usernameLeft - logoRight},
+		{"year to right edge", width - yearRight},
+	} {
+		want := width * 0.03
+		tolerance := width / baseWidthVoxelResolution
+		if math.Abs(gap.size-want) > tolerance {
+			t.Errorf("%s: got %.3f, want %.3f within a voxel", gap.name, gap.size, want)
+		}
+	}
+}
+
+func horizontalBounds(t *testing.T, mesh []types.Triangle) (float64, float64) {
+	t.Helper()
+	if len(mesh) == 0 {
+		t.Fatal("expected non-empty mesh")
+	}
+	left, right := math.Inf(1), math.Inf(-1)
+	for _, triangle := range mesh {
+		left = min(left, triangle.V1.X, triangle.V2.X, triangle.V3.X)
+		right = max(right, triangle.V1.X, triangle.V2.X, triangle.V3.X)
+	}
+	return left, right
+}
 
 // TestCreate3DText verifies text geometry generation functionality.
 func TestCreate3DText(t *testing.T) {
@@ -61,12 +112,10 @@ func TestCreate3DText(t *testing.T) {
 func TestRenderText(t *testing.T) {
 	t.Run("verify text renders", func(t *testing.T) {
 		triangles, err := renderText(
-			"Mona", // text
-			"left", // justification
-			0.1,    // leftOffsetPercent
-			10.0,   // fontSize
-			200.0,  // baseWidth
-			10.0,   // baseHeight
+			"Mona",
+			textRenderConfig{fontSize: 10.0, insetFraction: 0.1},
+			200.0,
+			10.0,
 		)
 
 		if err != nil {
