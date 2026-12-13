@@ -1,8 +1,10 @@
 package geometry
 
 import (
+	"bytes"
 	"fmt"
 	"image/png"
+	"math"
 	"os"
 
 	"github.com/fogleman/gg"
@@ -14,18 +16,20 @@ const (
 	baseWidthVoxelResolution = 2000 // Number of voxels across the skyline face
 	voxelDepth               = 1.0  // Distance to come out of face
 
-	logoScale      = 0.4  // Percent
-	logoTopOffset  = 0.15 // Percent
-	logoLeftOffset = 0.03 // Percent
+	logoScale     = 0.4  // Percent
+	logoTopOffset = 0.15 // Percent
+	frontFaceGap  = 0.03 // Fraction of the base width
 
-	usernameFontSize      = 120.0
-	usernameJustification = "left" // "left", "center", "right"
-	usernameLeftOffset    = 0.1    // Percent
-
-	yearFontSize      = 100.0
-	yearJustification = "right" // "left", "center", "right"
-	yearLeftOffset    = 0.97    // Percent
+	usernameFontSize = 120.0
+	yearFontSize     = 100.0
 )
+
+// textRenderConfig specifies the font and inset from the aligned edge of the face.
+type textRenderConfig struct {
+	fontSize      float64
+	insetFraction float64
+	rightAligned  bool
+}
 
 // Create3DText generates 3D text geometry for the username and year.
 func Create3DText(username string, year string, baseWidth float64, baseHeight float64) ([]types.Triangle, error) {
@@ -33,11 +37,14 @@ func Create3DText(username string, year string, baseWidth float64, baseHeight fl
 		username = "anonymous"
 	}
 
+	logoRight, err := logoRightEdgeFraction()
+	if err != nil {
+		return nil, err
+	}
+
 	usernameTriangles, err := renderText(
 		username,
-		usernameJustification,
-		usernameLeftOffset,
-		usernameFontSize,
+		textRenderConfig{fontSize: usernameFontSize, insetFraction: logoRight + frontFaceGap},
 		baseWidth,
 		baseHeight,
 	)
@@ -47,9 +54,7 @@ func Create3DText(username string, year string, baseWidth float64, baseHeight fl
 
 	yearTriangles, err := renderText(
 		year,
-		yearJustification,
-		yearLeftOffset,
-		yearFontSize,
+		textRenderConfig{fontSize: yearFontSize, insetFraction: frontFaceGap, rightAligned: true},
 		baseWidth,
 		baseHeight,
 	)
@@ -60,20 +65,22 @@ func Create3DText(username string, year string, baseWidth float64, baseHeight fl
 	return append(usernameTriangles, yearTriangles...), nil
 }
 
-// renderText places text on the face of a skyline, offset from the left and vertically-aligned.
-// The function takes the text to be displayed, offset from left, and font size.
-// It returns an array of types.Triangle.
-//
-// Parameters:
-//
-//	text (string): The text to be displayed on the skyline's front face.
-//	leftOffsetPercent (float64): The percentage distance from the left to start displaying the text.
-//	fontSize (float64): How large to make the text. Note: It scales with the baseWidthVoxelResolution.
-//
-// Returns:
-//
-//	([]types.Triangle, error): A slice of triangles representing text.
-func renderText(text string, justification string, leftOffsetPercent float64, fontSize float64, baseWidth float64, baseHeight float64) ([]types.Triangle, error) {
+// logoRightEdgeFraction returns the horizontal extent of the embossed logo,
+// including the last image column's voxel width.
+func logoRightEdgeFraction() (float64, error) {
+	logo, err := embeddedAssets.ReadFile("assets/invertocat.png")
+	if err != nil {
+		return 0, errors.New(errors.IOError, "failed to open embedded logo", err)
+	}
+	dimensions, err := png.DecodeConfig(bytes.NewReader(logo))
+	if err != nil {
+		return 0, errors.New(errors.IOError, "failed to read logo dimensions", err)
+	}
+	return frontFaceGap + (float64(dimensions.Width-1)*logoScale+1)/baseWidthVoxelResolution, nil
+}
+
+// renderText places vertically centered text at the configured horizontal inset.
+func renderText(text string, config textRenderConfig, baseWidth float64, baseHeight float64) ([]types.Triangle, error) {
 	// Create a rendering context for the face of the skyline
 	faceWidthRes := baseWidthVoxelResolution
 	faceHeightRes := int(float64(faceWidthRes) * baseHeight / baseWidth)
@@ -93,38 +100,29 @@ func renderText(text string, justification string, leftOffsetPercent float64, fo
 			return nil, errors.New(errors.IOError, "failed to load any fonts", err)
 		}
 	}
-	if err := dc.LoadFontFace(fontPath, fontSize); err != nil {
+	if err := dc.LoadFontFace(fontPath, config.fontSize); err != nil {
 		return nil, errors.New(errors.IOError, "failed to load font", err)
 	}
 
-	// Draw text on image at desired location
-	var triangles []types.Triangle
-
-	// Convert justification to a number
-	var justificationPercent float64
-	switch justification {
-	case "center":
-		justificationPercent = 0.5
-	case "right":
-		justificationPercent = 1.0
-	default:
-		justificationPercent = 0.0
+	inset := int(math.Round(float64(faceWidthRes) * config.insetFraction))
+	anchor, alignment := inset, 0.0
+	if config.rightAligned {
+		anchor, alignment = faceWidthRes-inset, 1.0
 	}
-
-	dc.DrawStringAnchored(
-		text,
-		float64(faceWidthRes)*leftOffsetPercent, // Offset from right
-		float64(faceHeightRes)*0.5,              // Offset from top
-		justificationPercent,                    // Justification (0.0=left, 0.5=center, 1.0=right)
-		0.5,                                     // Vertically aligned
-	)
+	dc.DrawStringAnchored(text, float64(anchor), float64(faceHeightRes)*0.5, alignment, 0.5)
+	shift := textEdgeShift(dc, anchor, config.rightAligned)
 
 	// Convert context image pixels into voxels
+	var triangles []types.Triangle
 	for x := 0; x < faceWidthRes; x++ {
+		faceX := x + shift
+		if faceX < 0 || faceX >= faceWidthRes {
+			continue
+		}
 		for y := 0; y < faceHeightRes; y++ {
 			if isPixelActive(dc, x, y) {
 				voxel, err := createVoxelOnFace(
-					float64(x),
+					float64(faceX),
 					float64(y),
 					voxelDepth,
 					baseWidth,
@@ -142,6 +140,22 @@ func renderText(text string, justification string, leftOffsetPercent float64, fo
 	defer cleanup()
 
 	return triangles, nil
+}
+
+// textEdgeShift accounts for the space between the font anchor and visible ink.
+func textEdgeShift(dc *gg.Context, anchor int, rightAligned bool) int {
+	start, step, target := 0, 1, anchor
+	if rightAligned {
+		start, step, target = dc.Width()-1, -1, anchor-1
+	}
+	for x := start; x >= 0 && x < dc.Width(); x += step {
+		for y := 0; y < dc.Height(); y++ {
+			if isPixelActive(dc, x, y) {
+				return target - x
+			}
+		}
+	}
+	return 0
 }
 
 // createVoxelOnFace creates a voxel on the face of a skyline by generating a cube at the specified coordinates.
@@ -200,7 +214,7 @@ func GenerateImageGeometry(baseWidth float64, baseHeight float64) ([]types.Trian
 		imgPath,
 		logoScale,
 		voxelDepth,
-		logoLeftOffset,
+		frontFaceGap,
 		logoTopOffset,
 		baseWidth,
 		baseHeight,

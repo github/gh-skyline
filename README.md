@@ -93,6 +93,8 @@ gh skyline --debug
 
 By default, the CLI will create a `{username}-{year}-github-skyline.stl` file in your current directory. You can specify a different filename using the `--output` flag.
 
+The front face uses equal spacing from the left edge to the GitHub logo, from the logo to the username, and from the year to the right edge. Each gap is 3% of the model width.
+
 ```bash
 gh skyline --output my-skyline.stl
 ```
