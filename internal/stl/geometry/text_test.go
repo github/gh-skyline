@@ -108,23 +108,40 @@ func TestCreate3DText(t *testing.T) {
 	})
 }
 
-// TestRenderText verifies internal text rendering functionality
+// TestRenderText verifies the configured inset against the visible mesh.
 func TestRenderText(t *testing.T) {
-	t.Run("verify text renders", func(t *testing.T) {
-		triangles, err := renderText(
-			"Mona",
-			textRenderConfig{fontSize: 10.0, insetFraction: 0.1},
-			200.0,
-			10.0,
-		)
-
-		if err != nil {
-			t.Fatalf("renderText failed: %v", err)
-		}
-		if len(triangles) == 0 {
-			t.Error("Expected non-zero triangles for rendered text")
-		}
-	})
+	const width, height = 200.0, 10.0
+	const tolerance = width / baseWidthVoxelResolution
+	for _, tc := range []struct {
+		name         string
+		fraction     float64
+		rightAligned bool
+		want         float64
+	}{
+		{"left at 5 percent", 0.05, false, 10},
+		{"left at 15 percent", 0.15, false, 30},
+		{"right at 5 percent", 0.05, true, 10},
+		{"right at 15 percent", 0.15, true, 30},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mesh, err := renderText("Mona", textRenderConfig{
+				fontSize:      100,
+				insetFraction: tc.fraction,
+				rightAligned:  tc.rightAligned,
+			}, width, height)
+			if err != nil {
+				t.Fatalf("renderText failed: %v", err)
+			}
+			left, right := horizontalBounds(t, mesh)
+			got := left
+			if tc.rightAligned {
+				got = width - right
+			}
+			if math.Abs(got-tc.want) > tolerance {
+				t.Errorf("mesh inset = %.3f, want %.3f within one voxel", got, tc.want)
+			}
+		})
+	}
 }
 
 // TestRenderImage verifies internal image rendering functionality
