@@ -4,6 +4,7 @@ package skyline
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/github/gh-skyline/internal/ascii"
