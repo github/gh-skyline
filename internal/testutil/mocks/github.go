@@ -14,8 +14,9 @@ type MockGitHubClient struct {
 	Username string
 	JoinYear int
 	MockData *types.ContributionsResponse
-	Response interface{} // Generic response field for testing
-	Err      error       // Error to return if needed
+	RepoData *types.RepositoryContributionsResponse // Returned for contributions by repository
+	Response interface{}                            // Generic response field for testing
+	Err      error                                  // Error to return if needed
 }
 
 // GetAuthenticatedUser implements GitHubClientInterface
@@ -69,6 +70,10 @@ func (m *MockGitHubClient) Do(_ string, _ map[string]interface{}, response inter
 	}:
 		if m.JoinYear > 0 {
 			v.User.CreatedAt = time.Date(m.JoinYear, 1, 1, 0, 0, 0, 0, time.UTC)
+		}
+	case *types.RepositoryContributionsResponse:
+		if m.RepoData != nil {
+			*v = *m.RepoData
 		}
 	case *types.ContributionsResponse:
 		// Always use generated mock data instead of empty response

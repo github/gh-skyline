@@ -31,23 +31,8 @@ func GenerateSTLRange(contributions [][][]types.ContributionDay, outputPath, use
 		return errors.Wrap(err, "failed to log debug message")
 	}
 
-	if len(contributions) == 0 {
-		return errors.New(errors.ValidationError, "contributions data cannot be empty", nil)
-	}
-
-	if err := validateInput(contributions[0], outputPath, username); err != nil {
-		return errors.Wrap(err, "input validation failed")
-	}
-
-	// Apply the same size bounds to every remaining year.
-	// outputPath and username are shared across all years and have already been validated above.
-	for i := 1; i < len(contributions); i++ {
-		if len(contributions[i]) == 0 {
-			return errors.New(errors.ValidationError, fmt.Sprintf("contributions data for year index %d cannot be empty", i), nil)
-		}
-		if len(contributions[i]) > geometry.GridSize {
-			return errors.New(errors.ValidationError, fmt.Sprintf("contributions data for year index %d exceeds maximum grid size", i), nil)
-		}
+	if err := validateRange(contributions, outputPath, username); err != nil {
+		return err
 	}
 
 	dimensions, err := calculateDimensions(len(contributions))
@@ -86,6 +71,30 @@ type modelDimensions struct {
 	innerWidth float64 // Width of the contribution grid
 	innerDepth float64 // Depth of the contribution grid
 	imagePath  string  // Path to the logo image
+}
+
+// validateRange validates the shared inputs and the contribution data of every year.
+func validateRange(contributions [][][]types.ContributionDay, outputPath, username string) error {
+	if len(contributions) == 0 {
+		return errors.New(errors.ValidationError, "contributions data cannot be empty", nil)
+	}
+
+	if err := validateInput(contributions[0], outputPath, username); err != nil {
+		return errors.Wrap(err, "input validation failed")
+	}
+
+	// Apply the same size bounds to every remaining year.
+	// outputPath and username are shared across all years and have already been validated above.
+	for i := 1; i < len(contributions); i++ {
+		if len(contributions[i]) == 0 {
+			return errors.New(errors.ValidationError, fmt.Sprintf("contributions data for year index %d cannot be empty", i), nil)
+		}
+		if len(contributions[i]) > geometry.GridSize {
+			return errors.New(errors.ValidationError, fmt.Sprintf("contributions data for year index %d exceeds maximum grid size", i), nil)
+		}
+	}
+
+	return nil
 }
 
 func validateInput(contributions [][]types.ContributionDay, outputPath, username string) error {

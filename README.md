@@ -1,10 +1,11 @@
 # GitHub Skyline (gh-skyline)
 
-A GitHub CLI extension that generates 3D-printable STL files of your GitHub contribution graph.
+A GitHub CLI extension that generates 3D-printable STL or 3MF files of your GitHub contribution graph.
 
 ## Features
 
 - Generate a Binary STL file from GitHub contribution data for 3D printing
+- Tag repositories, or groups of repositories, to print them in their own color (3MF)
 - Customizable year selection (single year and multi-year)
 - Automatic authentication via GitHub CLI or specify a user
 - ASCII art loading preview of contribution data unique to each user and year
@@ -37,15 +38,17 @@ You can run the `gh skyline` command with the following flags:
   - Example: `gh skyline --help`
 - `-f`, `--full`: Generate the contribution graph from the user's join year to the current year.
   - Example: `gh skyline --full`
-- `-o`, `--output`: Specify the output filename. If not provided, the default is `{username}-{year}-github-skyline.stl`.
+- `-o`, `--output`: Specify the output filename. If not provided, the default is `{username}-{year}-github-skyline.stl` (`.3mf` when using `--tag`). End the filename with `.3mf` to generate a 3MF file.
   - Example: `gh skyline --output my-skyline.stl`
+- `-t`, `--tag`: Give repositories their own color, as `NAME[:#RRGGBB]=REPO[,REPO...]`. Can be repeated. See [Tagging repositories](#tagging-repositories).
+  - Example: `gh skyline --tag "Thesis:#E63946=thesis,thesis-*"`
 - `-u`, `--user`: Specify the GitHub username. If not provided, the authenticated user is used.
   - Example: `gh skyline --user mona`
 - `-y`, `--year`: Specify the year or range of years for the skyline. Must be between 2008 and the current year.
   - Examples: `gh skyline --year 2020`, `gh skyline --year 2014-2024`
 - `-w`, `--web`: Open the GitHub profile for the authenticated or specified user.
   - Example: `gh skyline --web`, `gh skyline --user mona --web`
-- `-a`, `--art-only`: Show the ASCII art preview without generating an STL file.
+- `-a`, `--art-only`: Show the ASCII art preview without generating a model file.
 
 ### Examples
 
@@ -109,6 +112,24 @@ Open the GitHub profile for a specific user:
 gh skyline --user mona --web
 ```
 
+### Tagging repositories
+
+Use `--tag` to see a project, or a group of projects, separately in your skyline. For example, to highlight a thesis and everything done for one organization:
+
+```bash
+gh skyline --year 2023-2024 --tag "Thesis:#E63946=thesis,mona/thesis-*" --tag "Work=my-company/*"
+```
+
+- Write a repository as `owner/repo`, or just `repo` if it belongs to the user the skyline is for. `*` matches any part of a name. Quote the argument so that your shell leaves it alone.
+- The color is optional; tags without one get a default color.
+- If a repository matches several tags, the first one wins.
+
+Each day's column keeps its height and is split in proportion to the contributions: untagged ones at the bottom, tags stacked on top.
+
+STL files cannot store colors, so a 3MF file is generated instead. The base, text, untagged contributions, and each tag are separate named parts of one object. If your slicer does not pick up the colors by itself, assign a filament to each part. When PrusaSlicer asks whether to load the file as a single object with multiple parts, answer _Yes_; otherwise the parts are taken apart.
+
+The tags cover commits, issues, pull requests, reviews, and created repositories. Contributions that GitHub does not attribute to a repository, or that are in a private repository you cannot access, stay untagged.
+
 ## ASCII Art
 
 The extension generates ASCII art in terminal while loading, a unique and fun way to visualise your contribution data while you wait! Each column represents one week. Days within each week are reordered vertically to create a "building" effect, with empty spaces (no contributions) at the top.
@@ -139,7 +160,9 @@ Once you have generated your STL file, you can visualize it using 3D modeling or
 │   └── errors_test.go: Error handling unit tests
 ├── github/
 │   ├── client.go: GitHub API client for fetching contribution data
-│   └── client_test.go: API client unit tests
+│   ├── client_test.go: API client unit tests
+│   ├── repositories.go: Fetching of contributions by repository
+│   └── repositories_test.go: Contributions by repository unit tests
 ├── logger/
 │   ├── logger.go: Thread-safe logging with severity levels
 │   └── logger_test.go: Logger unit tests
@@ -148,13 +171,19 @@ Once you have generated your STL file, you can visualize it using 3D modeling or
 │   ├── generator_test.go: Model generation unit tests
 │   ├── stl.go: STL binary file format implementation
 │   ├── stl_test.go: STL file generation tests
+│   ├── threemf.go: 3MF file format implementation
+│   ├── threemf_test.go: 3MF file generation tests
 │   └── geometry/
 │       ├── geometry.go: 3D geometry calculations and transformations
 │       ├── geometry_test.go: Geometry unit tests
 │       ├── shapes.go: Basic 3D primitive shape definitions
 │       ├── text.go: 3D text geometry generation
 │       └── text_test.go: Text geometry unit tests
+├── tags/
+│   ├── tags.go: Grouping of repositories under named colors
+│   └── tags_test.go: Tag unit tests
 ├── types/
+│   ├── repositories.go: Data structures for contributions by repository
 │   ├── types.go: Shared data structures and interfaces
 │   └── types_test.go: Data structure unit tests
 └── main.go: CLI application entry point

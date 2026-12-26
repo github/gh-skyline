@@ -136,6 +136,7 @@ func TestGenerateOutputFilename(t *testing.T) {
 		startYear int
 		endYear   int
 		output    string
+		extension string
 		want      string
 	}{
 		{
@@ -144,6 +145,7 @@ func TestGenerateOutputFilename(t *testing.T) {
 			startYear: 2024,
 			endYear:   2024,
 			output:    "",
+			extension: ".stl",
 			want:      "testuser-2024-github-skyline.stl",
 		},
 		{
@@ -152,7 +154,8 @@ func TestGenerateOutputFilename(t *testing.T) {
 			startYear: 2020,
 			endYear:   2024,
 			output:    "",
-			want:      "testuser-2020-24-github-skyline.stl",
+			extension: ".3mf",
+			want:      "testuser-2020-24-github-skyline.3mf",
 		},
 		{
 			name:      "override",
@@ -160,13 +163,26 @@ func TestGenerateOutputFilename(t *testing.T) {
 			startYear: 2020,
 			endYear:   2024,
 			output:    "myoutput.stl",
+			extension: ".3mf",
 			want:      "myoutput.stl",
+		},
+		{
+			name:      "override with 3MF",
+			output:    "myoutput.3MF",
+			extension: ".stl",
+			want:      "myoutput.3MF",
+		},
+		{
+			name:      "override without extension",
+			output:    "myoutput",
+			extension: ".3mf",
+			want:      "myoutput.3mf",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := GenerateOutputFilename(tt.user, tt.startYear, tt.endYear, tt.output)
+			got := GenerateOutputFilename(tt.user, tt.startYear, tt.endYear, tt.output, tt.extension)
 			if got != tt.want {
 				t.Errorf("generateOutputFilename() = %v, want %v", got, tt.want)
 			}

@@ -13,6 +13,7 @@ import (
 	"github.com/github/gh-skyline/internal/errors"
 	"github.com/github/gh-skyline/internal/github"
 	"github.com/github/gh-skyline/internal/logger"
+	"github.com/github/gh-skyline/internal/tags"
 	"github.com/github/gh-skyline/internal/utils"
 	"github.com/spf13/cobra"
 )
@@ -26,16 +27,21 @@ var (
 	web       bool
 	artOnly   bool
 	output    string // new output path flag
+	tagSpecs  []string
 )
 
 // rootCmd is the root command for the GitHub Skyline CLI tool.
 var rootCmd = &cobra.Command{
 	Use:   "skyline",
 	Short: "Generate a 3D model of a user's GitHub contribution history",
-	Long: `GitHub Skyline creates 3D printable STL files from GitHub contribution data.
+	Long: `GitHub Skyline creates 3D printable STL or 3MF files from GitHub contribution data.
 It can generate models for specific years or year ranges for the authenticated user or an optional specified user.
 
-While the STL file is being generated, an ASCII preview will be displayed in the terminal.
+Use --tag to give repositories, or groups of repositories, their own color. Repositories are
+written as "owner/repo", or "repo" for the user's own, and may contain wildcards ("owner/*"):
+  gh skyline --tag "Thesis:#E63946=thesis,thesis-*" --tag "Work=my-company/*"
+
+While the model file is being generated, an ASCII preview will be displayed in the terminal.
 
 ASCII Preview Legend:
   ' ' Empty/Sky     - No contributions
@@ -73,7 +79,9 @@ func initFlags() {
 	flags.BoolVarP(&debug, "debug", "d", false, "Enable debug logging")
 	flags.BoolVarP(&web, "web", "w", false, "Open GitHub profile (authenticated or specified user).")
 	flags.BoolVarP(&artOnly, "art-only", "a", false, "Generate only ASCII preview")
-	flags.StringVarP(&output, "output", "o", "", "Output file path (optional)")
+	flags.StringVarP(&output, "output", "o", "", "Output file path, ending in .stl or .3mf (optional)")
+	// StringArray rather than StringSlice: commas separate repositories within a tag.
+	flags.StringArrayVarP(&tagSpecs, "tag", "t", nil, "Color repositories separately, as NAME[:#RRGGBB]=REPO[,REPO...] (repeatable, generates a 3MF file)")
 }
 
 // executeRootCmd is the main execution function for the root command.
@@ -104,7 +112,12 @@ func handleSkylineCommand(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("invalid year range: %v", err)
 	}
 
-	return skyline.GenerateSkyline(startYear, endYear, user, full, output, artOnly)
+	tagList, err := tags.Parse(tagSpecs)
+	if err != nil {
+		return err
+	}
+
+	return skyline.GenerateSkyline(startYear, endYear, user, full, output, artOnly, tagList)
 }
 
 // Browser interface matches browser.Browser functionality.

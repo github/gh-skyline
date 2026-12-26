@@ -11,7 +11,7 @@ import (
 // Constants for GitHub launch year and default output file format
 const (
 	githubLaunchYear = 2008
-	outputFileFormat = "%s-%s-github-skyline.stl"
+	outputFileFormat = "%s-%s-github-skyline%s"
 )
 
 // ParseYearRange parses whether a year is a single year or a range of years.
@@ -62,15 +62,26 @@ func FormatYearRange(startYear, endYear int) string {
 	return fmt.Sprintf("%04d-%02d", startYear, endYear%100)
 }
 
-// GenerateOutputFilename creates a consistent filename for the STL output
-func GenerateOutputFilename(user string, startYear, endYear int, output string) string {
+// File extensions of the supported output formats
+const (
+	ExtensionSTL = ".stl"
+	Extension3MF = ".3mf"
+)
+
+// GenerateOutputFilename creates a consistent filename for the model output.
+// defaultExtension is used unless output already names a supported format.
+func GenerateOutputFilename(user string, startYear, endYear int, output, defaultExtension string) string {
 	if output != "" {
-		// Ensure the filename ends with .stl
-		if !strings.HasSuffix(strings.ToLower(output), ".stl") {
-			return output + ".stl"
+		if HasExtension(output, ExtensionSTL) || HasExtension(output, Extension3MF) {
+			return output
 		}
-		return output
+		return output + defaultExtension
 	}
 	yearStr := FormatYearRange(startYear, endYear)
-	return fmt.Sprintf(outputFileFormat, user, yearStr)
+	return fmt.Sprintf(outputFileFormat, user, yearStr, defaultExtension)
+}
+
+// HasExtension reports whether the filename ends with the extension, ignoring case.
+func HasExtension(filename, extension string) bool {
+	return strings.HasSuffix(strings.ToLower(filename), extension)
 }

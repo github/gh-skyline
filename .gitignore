@@ -1,5 +1,6 @@
 /gh-skyline
 *.stl
+*.3mf
 .DS_STORE
 
 coverage.txt
